@@ -349,3 +349,19 @@ textarea.input { resize: vertical; line-height: 1.45; }
   .popover, .group, .m-card, .m-h2, .m-group, .board-empty, .m-empty, .empty-updates, .m-toast, .m-sheet, .sel-bar, .sel-stack i, .m-check.done { animation: none !important; }
   .m-stepbar i::after { transition: none; }
 }
+
+/* Nested corners. A rounded box sitting inside another one looks right when its corner is the outer
+   corner minus the gap between their edges (padding + border). Roomy padding pushes that toward 0,
+   so it never goes below --r-min. A container sets --r-in once; what sits inside it uses var(--r-in),
+   so changing a container's corner or padding keeps its insides in step. */
+:root { --r-min: 4px; }
+.popover { --r-in: max(var(--r-min), calc(10px - 6px)); }
+.composer { --r-in: max(var(--r-min), calc(var(--radius) - 11px)); } /* 10px padding + 1px border */
+.sel-bar { --r-in: max(var(--r-min), calc(14px - 9px)); }            /* 8px padding + 1px border */
+.lane-body { --r-in: max(var(--r-min), calc(10px - 8px)); }
+.m-sheet { --r-in: max(var(--r-min), calc(18px - 16px)); }
+.m-voice { --r-in: max(var(--r-min), calc(14px - 12px)); }
+.btn, .input, .icon-btn, .menu-item, .filter-chip, .sort-row, .sort-dir { border-radius: var(--r-in, 6px); }
+.status-option { border-radius: var(--r-in, 4px); }
+.lane-body .card { border-radius: var(--r-in, 8px); }
+.m-sheet input, .m-sheet select, .m-sheet .m-primary, .m-voice button { border-radius: var(--r-in, 10px); }
