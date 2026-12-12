@@ -7,6 +7,7 @@ import type { BoardData, BoardView, Column, ColumnType, Group, Item, Person } fr
 import { COLUMN_TYPES, GROUP_COLORS } from './types';
 import { EditableText, MenuItem, Popover, useAnchor } from './ui';
 import { FilterButton, PersonButton, SortButton, ViewTabs, defaultViews, matcher, sameState, sorter, stateOf, type ViewState } from './views';
+import { ask, burstFrom, CountUp, Skeleton } from './motion';
 
 /** How often an open board checks SharePoint for other people's changes. */
 const REFRESH_MS = 60_000;
@@ -21,6 +22,9 @@ const template = (cols: Column[], nameWidth: number) => `${nameWidth}px ${cols.m
 
 type BoardApi = ReturnType<typeof useBoardApi>;
 const BoardCtx = createContext<BoardApi | null>(null);
+/** Rows picked with their checkboxes, for changing several at once. */
+type Selection = { sel: Set<string>; toggle: (id: string) => void; clear: () => void };
+const SelCtx = createContext<Selection>({ sel: new Set(), toggle: () => {}, clear: () => {} });
 export const useBoard = () => useContext(BoardCtx)!;
 
 function useBoardApi(boardId: string, people: Person[], onAddPerson: (n: string, e: string) => Promise<Person>, onRenamed: (name: string) => void) {
@@ -134,6 +138,19 @@ export function Board({ boardId, people, onAddPerson, onRenamed, onDeleted }: {
   onRenamed: (name: string) => void; onDeleted: () => void;
 }) {
   const b = useBoardApi(boardId, people, onAddPerson, onRenamed);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const selection: Selection = useMemo(() => ({
+    sel,
+    toggle: (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; }),
+    clear: () => setSel(new Set()),
+  }), [sel]);
+  useEffect(() => setSel(new Set()), [boardId]);
+  useEffect(() => {
+    if (!sel.size) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !typingNow()) setSel(new Set()); };
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, [sel.size]);
   const [openItem, setOpenItem] = useState<string | null>(null);
   const menu = useAnchor();
 
@@ -160,7 +177,7 @@ export function Board({ boardId, people, onAddPerson, onRenamed, onDeleted }: {
   const order = useMemo(() => (d ? sorter(d, people, shown.sort) : (a: Item, z: Item) => a.position - z.position), [d, people, shown.sort]);
 
   if (b.error) return <div className="board-empty">Couldn't open this board: {b.error}</div>;
-  if (!d) return <div className="board-empty">Loading…</div>;
+  if (!d) return <div className="board-skel"><Skeleton rows={1} card={false} /><Skeleton rows={6} /></div>;
 
   const term = d.board.item_term || 'Item';
   const firstGroup = d.groups[0];
@@ -172,7 +189,7 @@ export function Board({ boardId, people, onAddPerson, onRenamed, onDeleted }: {
   };
 
   return (
-    <BoardCtx.Provider value={b}>
+    <BoardCtx.Provider value={b}><SelCtx.Provider value={selection}>
       <div className="board">
         <header className="board-head">
           <div className="board-title-row">
@@ -182,7 +199,7 @@ export function Board({ boardId, people, onAddPerson, onRenamed, onDeleted }: {
               <Popover anchor={menu.anchor} onClose={menu.close} width={220}>
                 <MenuItem danger onClick={async () => {
                   menu.close();
-                  if (!confirm(`Delete the board "${d.board.name}" and everything on it? This can't be undone.`)) return;
+                  if (!await ask(`Delete the board "${d.board.name}" and everything on it?`, { detail: `This can't be undone.`, yes: 'Delete' })) return;
                   await api.del(`/api/boards/${boardId}`); onDeleted();
                 }}>Delete board</MenuItem>
               </Popover>
@@ -220,7 +237,8 @@ export function Board({ boardId, people, onAddPerson, onRenamed, onDeleted }: {
         )}
       </div>
       {item && <ItemPanel item={item} onClose={() => setOpenItem(null)} />}
-    </BoardCtx.Provider>
+      {sel.size > 0 && <SelectionBar />}
+    </SelCtx.Provider></BoardCtx.Provider>
   );
 }
 
@@ -258,9 +276,9 @@ function GroupSection({ group, matches, order, onOpen, filtering }: {
                 <MenuItem onClick={() => setColorPick(true)}>Change group color</MenuItem>
                 <MenuItem onClick={() => { b.addGroup(); menu.close(); }}>Add group</MenuItem>
                 <div className="menu-sep" />
-                <MenuItem danger onClick={() => {
+                <MenuItem danger onClick={async () => {
                   menu.close();
-                  if (confirm(`Delete the group "${group.title}" and its ${all.length} ${term.toLowerCase()}(s)? This can't be undone.`)) b.deleteGroup(group.id);
+                  if (await ask(`Delete the group "${group.title}" and its ${all.length} ${term.toLowerCase()}(s)?`, { detail: `This can't be undone.`, yes: 'Delete' })) b.deleteGroup(group.id);
                 }}>Delete group</MenuItem>
               </>
             )}
@@ -310,9 +328,9 @@ function ColumnHeader({ col }: { col: Column }) {
           <MenuItem onClick={() => { b.patchColumn(col.id, { width: colWidth(col) + 40 }); }}>Make wider</MenuItem>
           <MenuItem onClick={() => { b.patchColumn(col.id, { width: Math.max(70, colWidth(col) - 40) }); }}>Make narrower</MenuItem>
           <div className="menu-sep" />
-          <MenuItem danger onClick={() => {
+          <MenuItem danger onClick={async () => {
             menu.close();
-            if (confirm(`Delete the column "${col.title}" and everything in it? This can't be undone.`)) b.deleteColumn(col.id);
+            if (await ask(`Delete the column "${col.title}" and everything in it?`, { detail: `This can't be undone.`, yes: 'Delete' })) b.deleteColumn(col.id);
           }}>Delete column</MenuItem>
         </Popover>
       )}
@@ -349,11 +367,14 @@ function Row({ item, cols, tpl, onOpen, matches, sub }: {
   const children = sub ? [] : d.items.filter((i) => i.parent_id === item.id).sort((a, z) => a.position - z.position);
   const subCols = d.columns.filter((c) => c.is_sub);
   const subTpl = template(subCols, 320);
+  const { sel, toggle } = useContext(SelCtx);
+  const picked = !sub && sel.has(item.id);
 
   return (
     <>
-      <div className="row" style={{ gridTemplateColumns: tpl }}>
+      <div className={`row ${picked ? 'row-picked' : ''} ${sel.size ? 'picking' : ''}`} style={{ gridTemplateColumns: tpl }}>
         <div className="cell cell-name">
+          {!sub && <input type="checkbox" className="row-select" checked={picked} onChange={() => toggle(item.id)} aria-label={`Select ${item.name}`} />}
           <button className="icon-btn row-menu" onClick={menu.toggle} title="Options">⋯</button>
           {!sub && (
             <button className={`sub-toggle ${children.length ? 'has' : ''} ${expanded ? 'open' : ''}`} onClick={() => setExpanded((e) => !e)}
@@ -378,7 +399,7 @@ function Row({ item, cols, tpl, onOpen, matches, sub }: {
                 ))}
               </>}
               <div className="menu-sep" />
-              <MenuItem danger onClick={() => { menu.close(); if (confirm(`Delete "${item.name}"? This can't be undone.`)) b.deleteItem(item.id); }}>Delete</MenuItem>
+              <MenuItem danger onClick={async () => { menu.close(); if (await ask(`Delete "${item.name}"?`, { detail: `This can't be undone.`, yes: 'Delete' })) b.deleteItem(item.id); }}>Delete</MenuItem>
             </Popover>
           )}
         </div>
@@ -435,6 +456,58 @@ export function StatusBar({ col, items }: { col: Column; items: Item[] }) {
     <div className="status-bar" title={[...counts.map((x) => `${x.l.label}: ${x.n}`), none ? `Blank: ${none}` : ''].filter(Boolean).join('\n')}>
       {counts.map((x) => <span key={x.l.id} style={{ flex: x.n, background: x.l.color }} />)}
       {none > 0 && <span style={{ flex: none }} className="blank" />}
+    </div>
+  );
+}
+
+// ---------- Several at once ----------
+/** Floats at the bottom while rows are picked: set their status, move them, or delete them together. */
+function SelectionBar() {
+  const b = useBoard();
+  const d = b.data!;
+  const { sel, clear } = useContext(SelCtx);
+  const items = d.items.filter((i) => sel.has(i.id));
+  const status = d.columns.find((c) => c.type === 'status' && !c.is_sub);
+  const st = useAnchor();
+  const mv = useAnchor();
+  const bar = useRef<HTMLDivElement>(null);
+  const term = (d.board.item_term || 'Item').toLowerCase();
+  const n = items.length;
+  if (!n) return null;
+  return (
+    <div className="sel-bar" role="toolbar" aria-label="Selected" ref={bar}>
+      <span className="sel-stack" aria-hidden="true">{items.slice(-3).map((i) => <i key={i.id} />)}</span>
+      <b className="sel-count"><CountUp value={n} ms={300} /> selected</b>
+      {status && <button className="btn" onClick={st.toggle}>Status ▾</button>}
+      {d.groups.length > 1 && <button className="btn" onClick={mv.toggle}>Move to ▾</button>}
+      <button className="btn sel-danger" onClick={async () => {
+        if (!(await ask(`Delete ${n} ${term}${n === 1 ? '' : 's'}?`, { detail: `This can't be undone.`, yes: 'Delete' }))) return;
+        items.forEach((i) => b.deleteItem(i.id));
+        clear();
+      }}>Delete</button>
+      <button className="icon-btn sel-close" onClick={clear} title="Clear selection (Esc)">✕</button>
+      {st.anchor && status && (
+        <Popover anchor={st.anchor} onClose={st.close} width={200} align="center">
+          <div className="status-menu">
+            {(status.settings.labels ?? []).map((l) => (
+              <button key={l.id} className="status-option" style={{ background: l.color }} onClick={() => {
+                items.forEach((i) => b.patchItem(i.id, { vals: { [status.id]: l.id } }));
+                if (l.done || /^done$/i.test(l.label)) burstFrom(bar.current, { count: 24, spread: 2, colors: ['#00c875', '#fdab3d', '#579bfc', '#a25ddc'] });
+                st.close();
+              }}>{l.label}</button>
+            ))}
+          </div>
+        </Popover>
+      )}
+      {mv.anchor && (
+        <Popover anchor={mv.anchor} onClose={mv.close} width={220} align="center">
+          {d.groups.map((g) => (
+            <MenuItem key={g.id} onClick={() => { items.forEach((i) => b.patchItem(i.id, { group_id: g.id })); mv.close(); clear(); }}>
+              <span className="dot" style={{ background: g.color }} /> {g.title}
+            </MenuItem>
+          ))}
+        </Popover>
+      )}
     </div>
   );
 }

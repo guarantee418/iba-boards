@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import type { BoardData, BoardView, Column, Item, Person, ViewFilter, ViewSort } from './types';
 import { Avatar, MenuItem, Popover, useAnchor } from './ui';
+import { ask } from './motion';
 
 /** Label id used in a filter for "this cell is blank". */
 export const BLANK = -1;
@@ -231,9 +232,9 @@ export function ViewTabs({ views, active, onSelect, onChange }: {
           }}>Duplicate view</MenuItem>
           {views.length > 1 && <>
             <div className="menu-sep" />
-            <MenuItem danger onClick={() => {
+            <MenuItem danger onClick={async () => {
               setMenuFor(null);
-              if (!confirm(`Delete the view "${target.name}"? The items stay on the board.`)) return;
+              if (!await ask(`Delete the view "${target.name}"?`, { detail: `The items stay on the board.`, yes: 'Delete' })) return;
               const rest = views.filter((v) => v.id !== target.id);
               onChange(rest);
               onSelect(rest[0]!.id);

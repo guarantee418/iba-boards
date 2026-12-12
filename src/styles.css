@@ -283,3 +283,69 @@ textarea.input { resize: vertical; line-height: 1.45; }
   .board-head, .table-scroll, .kanban-wrap { padding-left: 16px; padding-right: 16px; }
   .tabs { margin: 0 -16px; padding: 0 10px; }
 }
+
+/* ---------- motion (motion.tsx; all of it stops for reduced-motion) ---------- */
+:root { --mk-accent: var(--accent); --mk-surface: var(--surface); --mk-ink: var(--text); --mk-line: var(--line); --mk-danger: var(--danger, #c9283e); --mk-done: #00c875; }
+
+/* View tabs and the panel's tabs: the underline slides to the picked one. */
+.tabs.slide-one::before { top: auto; bottom: 0; height: 3px; transform: translateX(var(--sx)); border-radius: 2px; background: var(--brand-gold, var(--accent)); }
+.tabs.slide-one > .tab.active { border-color: transparent; }
+.tabs > .tab { transition: color 0.2s; }
+/* Phone tab bar: a soft pill slides behind the picked tab. */
+.m-tabs { --slide-bg: var(--accent-soft); --slide-radius: 12px; }
+
+/* Buttons press in a little. */
+.btn, .icon-btn, .m-check, .m-chips button, .m-tabs button, .m-fab, .m-primary, .status-option {
+  transition: transform 0.3s var(--mk-spring), background 0.15s ease, color 0.15s ease;
+}
+:is(.btn, .icon-btn, .m-check, .m-chips button, .m-tabs button, .m-fab, .m-primary, .status-option):active:not(:disabled) { transform: scale(0.94); transition-duration: 0.08s; }
+.m-check.done { animation: mk-grow 0.3s var(--mk-spring); }
+
+/* Things arrive softly. */
+.popover { animation: mk-pop 0.18s var(--mk-out); transform-origin: top center; }
+.group { animation: mk-rise 0.35s var(--mk-out) both; }
+.m-card, .m-h2, .m-group { animation: mk-rise 0.32s var(--mk-out) both; }
+.board-empty, .m-empty, .empty-updates { animation: mk-rise 0.45s 0.1s var(--mk-out) both; }
+.m-toast { animation: mk-rise 0.3s var(--mk-spring) both; }
+.m-sheet { animation: m-sheet-up 0.32s var(--mk-out) both; }
+@keyframes m-sheet-up { from { transform: translateY(40px); opacity: 0; } }
+.board-skel { padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; max-width: 900px; }
+
+/* Picking several rows at once. */
+.row-select { flex: none; width: 15px; height: 15px; margin: 0 2px; opacity: 0.22; accent-color: var(--accent); cursor: pointer; transition: opacity 0.15s; }
+.row:hover .row-select, .row.picking .row-select, .row-select:focus-visible { opacity: 1; }
+.row-picked, .row-picked:hover { background: var(--accent-soft) !important; }
+.row-picked .cell-name { box-shadow: inset 3px 0 0 var(--accent); background: var(--accent-soft); }
+.sel-bar {
+  position: fixed; left: 50%; bottom: 22px; translate: -50% 0; z-index: 40;
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--line-strong, var(--line)); box-shadow: var(--shadow);
+  animation: sel-in 0.35s var(--mk-spring) both;
+}
+@keyframes sel-in { from { opacity: 0; translate: -50% 24px; scale: 0.96; } }
+.sel-count { font-weight: 800; margin-right: 6px; white-space: nowrap; }
+.sel-danger { color: var(--danger, #c9283e); }
+.sel-stack { position: relative; width: 26px; height: 22px; margin-right: 2px; }
+.sel-stack i {
+  position: absolute; inset: 0; border-radius: 5px; background: var(--accent-soft); border: 1.5px solid var(--accent);
+  animation: stack-in 0.35s var(--mk-spring) both;
+}
+.sel-stack i:nth-last-child(2) { transform: translate(-3px, 3px) rotate(-6deg); opacity: 0.8; }
+.sel-stack i:nth-last-child(3) { transform: translate(-6px, 6px) rotate(-11deg); opacity: 0.6; }
+@keyframes stack-in { from { transform: translate(8px, -14px) rotate(12deg) scale(0.6); opacity: 0; } }
+
+/* Phone: swiping a task right marks it done; steps show as a joined bar. */
+.m-row.mk-swipe { background: var(--surface); }
+.m-steps { display: inline-flex; align-items: center; gap: 6px; }
+.m-stepbar { display: inline-flex; gap: 2px; width: 46px; height: 5px; }
+.m-stepbar.big { display: flex; width: auto; height: 7px; margin: 0 4px 10px; gap: 3px; }
+.m-stepbar i { flex: 1; background: var(--line-strong, #d9dee3); position: relative; overflow: hidden; }
+.m-stepbar i:first-child { border-radius: 3px 0 0 3px; }
+.m-stepbar i:last-child { border-radius: 0 3px 3px 0; }
+.m-stepbar i::after { content: ''; position: absolute; inset: 0; background: #00c875; transform: scaleX(0); transform-origin: left; transition: transform 0.45s var(--mk-out); }
+.m-stepbar i.on::after { transform: scaleX(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .popover, .group, .m-card, .m-h2, .m-group, .board-empty, .m-empty, .empty-updates, .m-toast, .m-sheet, .sel-bar, .sel-stack i, .m-check.done { animation: none !important; }
+  .m-stepbar i::after { transition: none; }
+}

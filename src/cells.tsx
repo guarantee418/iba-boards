@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Column, Label, Person } from './types';
 import { LABEL_COLORS } from './types';
 import { Avatar, EditableText, Popover, fmtDate, useAnchor } from './ui';
+import { burstFrom } from './motion';
 
 export type CellProps = {
   col: Column;
@@ -45,7 +46,7 @@ function StatusCell({ col, value, onChange, onSettings }: CellProps) {
           ) : (
             <div className="status-menu">
               {labels.map((l) => (
-                <button key={l.id} className="status-option" style={{ background: l.color }} onClick={() => { onChange(l.id); done(); }}>{l.label}</button>
+                <button key={l.id} className="status-option" style={{ background: l.color }} onClick={(e) => { if (l.done || /^done$/i.test(l.label)) burstFrom(e.currentTarget, { colors: ['#00c875', '#fdab3d', '#579bfc', '#a25ddc'] }); onChange(l.id); done(); }}>{l.label}</button>
               ))}
               <button className="status-option is-empty" onClick={() => { onChange(null); done(); }}>&nbsp;</button>
               <div className="menu-sep" />
