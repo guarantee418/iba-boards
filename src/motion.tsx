@@ -84,19 +84,29 @@ export function burstFrom(el: Element | null | undefined, opts?: Parameters<type
   burst(r.left + r.width / 2, r.top + r.height / 2, opts);
 }
 
-/** Burst whenever something matching `selector` gets checked (role="checkbox" buttons or real checkboxes). */
+/**
+ * Burst when the last open box in a list gets checked (role="checkbox" buttons or real checkboxes).
+ * Checking things off happens many times a day, so the celebration is kept for finishing the list.
+ */
 export function installCheckBursts(selector = '[role="checkbox"], input[type="checkbox"]', opts?: Parameters<typeof burst>[2]) {
+  const isOn = (c: Element) => (c instanceof HTMLInputElement ? c.checked : c.getAttribute('aria-checked') === 'true');
   document.addEventListener('click', (e) => {
     const el = (e.target as Element | null)?.closest?.(selector);
     if (!el) return;
     // Capture phase: a role="checkbox" still shows its old state; a real checkbox has already flipped.
     const turningOn = el instanceof HTMLInputElement ? el.checked : el.getAttribute('aria-checked') === 'false';
-    if (turningOn) burstFrom(el, opts);
+    if (!turningOn) return;
+    const list = el.closest('ul, ol, [role="list"], table, tbody, .rows');
+    // Look again once the app has re-drawn: a checked row may have moved or gone.
+    setTimeout(() => {
+      const left = list?.isConnected ? Array.from(list.querySelectorAll(selector)).filter((c) => !isOn(c)).length : 0;
+      if (left === 0) burstFrom(el.isConnected ? el : list, opts);
+    }, 60);
   }, true);
 }
 
 /** Numbers that count up to their value (and glide when it changes). */
-export function CountUp({ value, format = (n) => String(Math.round(n)), ms = 750 }: { value: number; format?: (n: number) => string; ms?: number }) {
+export function CountUp({ value, format = (n) => String(Math.round(n)), ms = 400 }: { value: number; format?: (n: number) => string; ms?: number }) {
   const [shown, setShown] = useState(() => (calm() ? value : 0));
   const last = useRef(calm() ? value : 0);
   useEffect(() => {
@@ -199,13 +209,17 @@ export function useSwipe<T extends HTMLElement>(opts: { right?: () => void; left
     if (!el) return;
     el.classList.add('mk-swipe');
     let x0 = 0, y0 = 0, dx = 0, id = -1, mode: 'idle' | 'maybe' | 'swipe' = 'idle';
+    // The last few positions, to tell a quick flick from a slow drag.
+    let trail: { x: number; t: number }[] = [];
     const set = (v: number) => {
+      // --swx only sizes the coloured label behind the row; the row itself moves with its own transform.
       el.style.setProperty('--swx', `${v}px`);
+      for (const c of Array.from(el.children) as HTMLElement[]) c.style.transform = v ? `translateX(${v}px)` : '';
       el.dataset.swipe = v > 0 ? 'right' : v < 0 ? 'left' : '';
     };
     const down = (e: PointerEvent) => {
       if (e.pointerType === 'mouse' || (e.target as Element).closest('input, textarea, select')) return;
-      x0 = e.clientX; y0 = e.clientY; dx = 0; id = e.pointerId; mode = 'maybe';
+      x0 = e.clientX; y0 = e.clientY; dx = 0; id = e.pointerId; mode = 'maybe'; trail = [];
     };
     const move = (e: PointerEvent) => {
       if (e.pointerId !== id || mode === 'idle') return;
@@ -219,6 +233,8 @@ export function useSwipe<T extends HTMLElement>(opts: { right?: () => void; left
       }
       const can = mx > 0 ? !!live.current.right : !!live.current.left;
       dx = can ? mx : mx * 0.15;
+      trail.push({ x: dx, t: e.timeStamp });
+      if (trail.length > 6) trail.shift();
       set(dx);
     };
     const up = (e: PointerEvent) => {
@@ -227,7 +243,11 @@ export function useSwipe<T extends HTMLElement>(opts: { right?: () => void; left
       mode = 'idle'; id = -1;
       if (was !== 'swipe') return;
       el.classList.remove('swiping');
-      const far = Math.abs(dx) > Math.min(110, el.offsetWidth * 0.33);
+      // Far enough, or a quick flick the same way (over 0.3 px per ms in the last moments, at least 40px).
+      const first = trail.find((p) => e.timeStamp - p.t < 120) ?? trail[0];
+      const speed = first && e.timeStamp > first.t ? (dx - first.x) / (e.timeStamp - first.t) : 0;
+      const flick = Math.abs(dx) > 40 && Math.abs(speed) > 0.3 && Math.sign(speed) === Math.sign(dx);
+      const far = Math.abs(dx) > Math.min(110, el.offsetWidth * 0.33) || flick;
       const act = dx > 0 ? live.current.right : live.current.left;
       // A swipe is not a tap: swallow the click it would otherwise make.
       const eat = (c: Event) => { c.stopPropagation(); c.preventDefault(); };

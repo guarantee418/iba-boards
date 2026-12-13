@@ -49,7 +49,7 @@ export function Kanban({ data, matches, onOpen, lanes: laneCol, onLanes }: {
                     <div key={i.id} className="card" draggable onDragStart={(e) => e.dataTransfer.setData('text/item', i.id)} onClick={() => onOpen(i.id)}>
                       <div className="card-title">{i.name}</div>
                       <div className="card-meta">
-                        {group && <span className="card-group" style={{ color: group.color }}>{group.title}</span>}
+                        {group && <span className="card-group" style={{ color: group.color }}>{group.title || 'Untitled group'}</span>}
                         {dateCol && i.vals[dateCol.id] && <span className="muted small">📅 {fmtDate(i.vals[dateCol.id])}</span>}
                         <span className="card-people">{who.map((p: any) => <Avatar key={p.id} person={p} size={22} />)}</span>
                       </div>

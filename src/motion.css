@@ -2,6 +2,8 @@
 :root {
   --mk-spring: cubic-bezier(0.34, 1.45, 0.5, 1);
   --mk-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Strong ease-out for UI (Emil Kowalski's curve): starts fast, no overshoot. */
+  --mk-ease: cubic-bezier(0.23, 1, 0.32, 1);
   --mk-accent-c: var(--mk-accent, var(--accent, #5b5bd6));
   --mk-surface-c: var(--mk-surface, var(--card, #fff));
   --mk-ink-c: var(--mk-ink, var(--ink, #222));
@@ -21,7 +23,7 @@
   transform: translate(var(--sx, 0), var(--sy, 0));
   border-radius: var(--slide-radius, 999px); background: var(--slide-bg, var(--mk-accent-c));
   box-shadow: var(--slide-shadow, none);
-  transition: transform 0.42s var(--mk-spring), width 0.42s var(--mk-spring), height 0.3s var(--mk-out), opacity 0.2s;
+  transition: transform 0.25s var(--mk-ease), width 0.25s var(--mk-ease), height 0.25s var(--mk-ease), opacity 0.2s;
 }
 .slide-group.slide-instant::before { transition: none; }
 
@@ -46,13 +48,13 @@
 }
 .mk-hold.holding .mk-hold-fill { transform: scaleX(1); transition: transform var(--hold-ms, 900ms) linear; }
 .mk-hold.holding { transform: scale(0.97); }
-.mk-hold { transition: transform 0.2s var(--mk-spring); }
+.mk-hold { transition: transform 0.16s var(--mk-ease); }
 
 /* ---- ask dialog ---- */
 .mk-ask {
   border: 1px solid var(--mk-line-c); border-radius: 18px; padding: 20px; max-width: min(420px, calc(100vw - 32px));
   background: var(--mk-surface-c); color: var(--mk-ink-c); box-shadow: 0 20px 60px rgb(0 0 0 / 25%);
-  animation: mk-pop 0.32s var(--mk-spring);
+  animation: mk-pop 0.24s var(--mk-ease);
 }
 .mk-ask::backdrop { background: rgb(20 15 15 / 35%); backdrop-filter: blur(2px); animation: mk-fade 0.2s ease; }
 .mk-ask-msg { margin: 0 0 6px; font-weight: 600; font-size: 1.05rem; line-height: 1.35; }
@@ -70,7 +72,8 @@
 /* ---- swipe rows ---- */
 .mk-swipe { position: relative; touch-action: pan-y; isolation: isolate; }
 .mk-swipe:is(.swiping, [data-swipe='right'], [data-swipe='left']) { overflow: hidden; }
-.mk-swipe > * { transform: translateX(var(--swx, 0)); transition: transform 0.35s var(--mk-spring); }
+/* motion.tsx moves each child with its own transform (cheaper than a variable on the row). */
+.mk-swipe > * { transition: transform 0.3s var(--mk-ease); }
 .mk-swipe.swiping > * { transition: none; }
 .mk-swipe::before, .mk-swipe::after {
   position: absolute; top: 0; bottom: 0; z-index: -1; display: flex; align-items: center;
@@ -86,7 +89,7 @@
 .mk-skel i {
   display: block; height: 14px; border-radius: 7px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--mk-ink-c) 7%, transparent) 30%, color-mix(in srgb, var(--mk-ink-c) 13%, transparent) 50%, color-mix(in srgb, var(--mk-ink-c) 7%, transparent) 70%);
-  background-size: 300% 100%; animation: mk-shimmer 1.4s ease-in-out infinite;
+  background-size: 300% 100%; animation: mk-shimmer 1.4s linear infinite;
 }
 .mk-skel i.mk-skel-title { height: 20px; width: 40%; }
 @keyframes mk-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
@@ -96,7 +99,7 @@
 @keyframes mk-in { from { opacity: 0; } }
 @keyframes mk-grow { from { opacity: 0; transform: scale(0.96); } }
 @keyframes mk-nudge { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
-.mk-rise { animation: mk-rise 0.4s var(--mk-out) both; }
+.mk-rise { animation: mk-rise 0.24s var(--mk-ease) both; }
 
 /* Live input feedback: a gentle shake and red edge once a field the person touched is wrong. */
 input:user-invalid, textarea:user-invalid, select:user-invalid {
@@ -108,5 +111,7 @@ input:user-invalid, textarea:user-invalid, select:user-invalid {
 
 @media (prefers-reduced-motion: reduce) {
   .slide-group::before, .mk-swipe > *, .mk-hold, .mk-hold-fill { transition: none !important; }
-  .mk-ask, .mk-ask::backdrop, .mk-rise, .mk-skel i, input:user-invalid, textarea:user-invalid, select:user-invalid { animation: none !important; }
+  .mk-skel i, input:user-invalid, textarea:user-invalid, select:user-invalid { animation: none !important; }
+  /* Reduced motion is gentler, not nothing: keep a short fade, drop the movement. */
+  .mk-ask, .mk-ask::backdrop, .mk-rise { animation: mk-in 0.2s ease both !important; }
 }
