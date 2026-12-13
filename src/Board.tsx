@@ -5,7 +5,7 @@ import { ItemPanel } from './ItemPanel';
 import { Kanban } from './Kanban';
 import type { BoardData, BoardView, Column, ColumnType, Group, Item, Person } from './types';
 import { COLUMN_TYPES, GROUP_COLORS } from './types';
-import { EditableText, MenuItem, Popover, useAnchor } from './ui';
+import { countText, EditableText, MenuItem, Popover, useAnchor } from './ui';
 import { FilterButton, PersonButton, SortButton, ViewTabs, defaultViews, matcher, sameState, sorter, stateOf, type ViewState } from './views';
 import { ask, burstFrom, CountUp, Skeleton } from './motion';
 
@@ -262,7 +262,7 @@ function GroupSection({ group, matches, order, onOpen, filtering }: {
       <div className="group-head">
         <button className="icon-btn group-menu-btn" onClick={menu.toggle} title="Group options">⋯</button>
         <button className={`chev ${group.collapsed ? '' : 'open'}`} onClick={() => b.patchGroup(group.id, { collapsed: group.collapsed ? 0 : 1 })}>▸</button>
-        <EditableText className="group-title" value={group.title} onSave={(v) => v.trim() && b.patchGroup(group.id, { title: v.trim() })} />
+        <EditableText className="group-title" value={group.title} placeholder="Untitled group" onSave={(v) => v.trim() && b.patchGroup(group.id, { title: v.trim() })} />
         <span className="group-count">{all.length} {all.length === 1 ? term : `${term}s`}</span>
         {menu.anchor && (
           <Popover anchor={menu.anchor} onClose={() => { menu.close(); setColorPick(false); }} width={220}>
@@ -287,7 +287,7 @@ function GroupSection({ group, matches, order, onOpen, filtering }: {
       </div>
 
       {group.collapsed ? (
-        <div className="group-collapsed"><StatusSummaries cols={cols} items={all} tpl={tpl} lead={<span className="muted">{group.title}</span>} /></div>
+        <div className="group-collapsed"><StatusSummaries cols={cols} items={all} tpl={tpl} lead={<span className="muted">{group.title || 'Untitled group'}</span>} /></div>
       ) : (
         <div className="grid">
           <HeaderRow cols={cols} tpl={tpl} isSub={0} first={term} />
@@ -378,13 +378,13 @@ function Row({ item, cols, tpl, onOpen, matches, sub }: {
           <button className="icon-btn row-menu" onClick={menu.toggle} title="Options">⋯</button>
           {!sub && (
             <button className={`sub-toggle ${children.length ? 'has' : ''} ${expanded ? 'open' : ''}`} onClick={() => setExpanded((e) => !e)}
-              title={children.length ? `${children.length} subitems` : 'Add subitems'}>
+              title={children.length ? `${children.length} ${children.length === 1 ? 'subitem' : 'subitems'}` : 'Add subitems'}>
               <span className="chev-sm">▸</span>{children.length > 0 && <span>{children.length}</span>}
             </button>
           )}
           <EditableText className="item-name" value={item.name} onSave={(v) => v.trim() && b.patchItem(item.id, { name: v.trim() })} />
           <button className={`open-btn ${item.updates ? 'has' : ''}`} onClick={() => onOpen(item.id)} title="Open and comment">
-            💬{item.updates > 0 && <span className="badge">{item.updates}</span>}
+            💬{item.updates > 0 && <span className="badge">{countText(item.updates, 999)}</span>}
           </button>
           {menu.anchor && (
             <Popover anchor={menu.anchor} onClose={menu.close} width={220}>
@@ -394,7 +394,7 @@ function Row({ item, cols, tpl, onOpen, matches, sub }: {
                 <div className="menu-sep" /><div className="muted small pad">Move to group</div>
                 {d.groups.filter((g) => g.id !== item.group_id).map((g) => (
                   <MenuItem key={g.id} onClick={() => { b.patchItem(item.id, { group_id: g.id }); menu.close(); }}>
-                    <span className="dot" style={{ background: g.color }} /> {g.title}
+                    <span className="dot" style={{ background: g.color }} /> {g.title || 'Untitled group'}
                   </MenuItem>
                 ))}
               </>}
@@ -503,7 +503,7 @@ function SelectionBar() {
         <Popover anchor={mv.anchor} onClose={mv.close} width={220} align="center">
           {d.groups.map((g) => (
             <MenuItem key={g.id} onClick={() => { items.forEach((i) => b.patchItem(i.id, { group_id: g.id })); mv.close(); clear(); }}>
-              <span className="dot" style={{ background: g.color }} /> {g.title}
+              <span className="dot" style={{ background: g.color }} /> {g.title || 'Untitled group'}
             </MenuItem>
           ))}
         </Popover>

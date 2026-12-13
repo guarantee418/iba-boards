@@ -7,7 +7,7 @@ export function Popover({ anchor, onClose, children, width = 240, align = 'left'
   anchor: HTMLElement; onClose: () => void; children: ReactNode; width?: number; align?: 'left' | 'center' | 'right';
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; origin: string } | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
 
@@ -19,7 +19,9 @@ export function Popover({ anchor, onClose, children, width = 240, align = 'left'
       if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
       let left = align === 'center' ? r.left + r.width / 2 - width / 2 : align === 'right' ? r.right - width : r.left;
       left = Math.min(Math.max(8, left), window.innerWidth - width - 8);
-      setPos({ top, left });
+      // Grow out of the button: its middle, from above or below depending on where the menu landed.
+      const ox = Math.min(Math.max(0, r.left + r.width / 2 - left), width);
+      setPos({ top, left, origin: `${Math.round(ox)}px ${top < r.top ? '100%' : '0'}` });
     };
     place();
     const obs = new ResizeObserver(place);
@@ -42,7 +44,7 @@ export function Popover({ anchor, onClose, children, width = 240, align = 'left'
   }, [anchor]);
 
   return createPortal(
-    <div ref={ref} className="popover" style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, width }}>{children}</div>,
+    <div ref={ref} className="popover" style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, width, ['--pop-origin' as string]: pos?.origin }}>{children}</div>,
     document.body,
   );
 }
@@ -54,8 +56,22 @@ export function useAnchor() {
   return { anchor, toggle, close: () => setAnchor(null) };
 }
 
-export const initials = (name: string) =>
-  name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
+const SUFFIX = /^(jr|sr|ii|iii|iv|v)\.?$/i;
+const firstChar = (w: string) => {
+  // Whole characters, so an emoji or accented letter isn't cut in half (which shows as "�").
+  const seg = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+  return seg ? (seg.segment(w)[Symbol.iterator]().next().value?.segment ?? '') : Array.from(w)[0] ?? '';
+};
+/** "Christopher Alexander Montgomery III" → "CM", "👩🏽‍💻 Priya" → "P", "王秀英" → "王". */
+export const initials = (name: string) => {
+  const words = name.split(/\s+/).filter((w) => w && !SUFFIX.test(w) && /\p{L}|\p{N}/u.test(w));
+  if (!words.length) return '?';
+  const picks = words.length === 1 ? [words[0]] : [words[0], words[words.length - 1]];
+  return picks.map((w) => firstChar(w).toUpperCase()).join('');
+};
+
+/** Big counts read as 1,284 rather than 1284; past 999 a badge shows 999+. */
+export const countText = (n: number, cap = Infinity) => (n > cap ? `${cap.toLocaleString('en-US')}+` : n.toLocaleString('en-US'));
 
 export function Avatar({ person, size = 26 }: { person: Person | undefined; size?: number }) {
   if (!person) return null;
